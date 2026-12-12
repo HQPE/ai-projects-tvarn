@@ -7,8 +7,7 @@ Sıcak, 3D, viking temalı bir meyhane simülasyonu. Tek dosya: `index.html`.
 ![Tvarn](docs/tvarn.png)
 
 ## Çalıştırma
-`index.html` dosyasına çift tıkla, tarayıcıda açılır (Chrome / Edge önerilir).
-Three.js internetten (cdn.jsdelivr.net) yüklendiği için ilk açılışta internet gerekir.
+En kolayı yukarıdaki **Tarayıcıda aç** linki. İstersen `index.html` dosyasına çift tıkla (Chrome / Edge önerilir); bu durumda Three.js internetten (unpkg.com) yüklenir. Web sitesindeki sürüm Three.js'i depodaki `vendor/` klasöründen kullanır.
 
 ## Neler var?
 - Şömine, avize, fenerler, mumlar, kalkanlar, baltalar, sancaklar, fıçılar
