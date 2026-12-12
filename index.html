@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tvarn — Viking Meyhanesi</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d14; font-family: "Segoe UI", system-ui, sans-serif; color: #f3e3c3; }
+  canvas { display: block; }
+  .panel {
+    position: absolute; background: linear-gradient(180deg, rgba(40,24,14,.92), rgba(24,14,8,.92));
+    border: 2px solid #8a5a2b; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.6), inset 0 0 20px rgba(255,170,80,.06);
+    padding: 12px 14px; user-select: none;
+  }
+  #hud { top: 14px; left: 14px; width: 270px; }
+  #hud h1 { margin: 0 0 6px; font-size: 19px; letter-spacing: 1px; color: #ffcf7a; text-shadow: 0 2px 0 #3a1f0c; font-family: Georgia, serif; }
+  #hud .sub { font-size: 12px; opacity: .7; margin-bottom: 10px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .stat { background: rgba(0,0,0,.25); border: 1px solid #5a3a1c; border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+  .stat b { display: block; font-size: 18px; color: #ffd690; }
+  button {
+    font: inherit; font-size: 13px; color: #2a1608; background: linear-gradient(180deg, #f2c27a, #c98b3e);
+    border: 1px solid #6b3f17; border-radius: 8px; padding: 7px 10px; cursor: pointer; margin: 3px 3px 3px 0;
+    box-shadow: 0 2px 0 #5a3312; font-weight: 600;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); box-shadow: none; }
+  button.off { background: linear-gradient(180deg, #8f7a62, #6b5a46); color: #e9dccb; }
+  label.row { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; }
+  label.row input { flex: 1; accent-color: #e0a050; }
+  #info { top: 14px; right: 14px; width: 250px; display: none; }
+  #info h2 { margin: 0 0 4px; font-size: 17px; color: #ffcf7a; font-family: Georgia, serif; }
+  #info .st { font-size: 13px; margin-bottom: 8px; opacity: .9; }
+  .bar { height: 10px; border-radius: 6px; background: rgba(0,0,0,.4); border: 1px solid #5a3a1c; overflow: hidden; margin: 3px 0 8px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #f5c04a, #e0602a); width: 0%; transition: width .3s; }
+  #info .small { font-size: 12px; opacity: .8; }
+  #help { bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; padding: 7px 14px; opacity: .85; white-space: nowrap; }
+  #tip { position: absolute; pointer-events: none; background: rgba(20,10,4,.9); border: 1px solid #8a5a2b; border-radius: 6px; padding: 3px 8px; font-size: 12px; display: none; }
+  #intro {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    background: radial-gradient(circle at 50% 45%, rgba(60,30,10,.55), rgba(5,5,10,.92)); z-index: 10; text-align: center;
+  }
+  #intro h1 { font-family: Georgia, serif; font-size: 54px; margin: 0; color: #ffc86a; text-shadow: 0 4px 0 #3a1f0c, 0 0 40px rgba(255,140,40,.5); letter-spacing: 4px; }
+  #intro p { opacity: .8; max-width: 460px; line-height: 1.5; }
+  #intro button { font-size: 18px; padding: 12px 26px; margin-top: 10px; }
+  #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; z-index: 20; background: #120a05; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="intro">
+  <h1>⚔ TVARN ⚔</h1>
+  <p>Fırtınalı bir kuzey gecesi. Şömine yanıyor, bira fıçıları dolu, ozan çalıyor.<br>Vikingler içeri doluşmak üzere…</p>
+  <button id="enterBtn">🚪 Kapıyı aç ve içeri gir</button>
+</div>
+<div id="err"><div><h2>Sahne yüklenemedi</h2><p>Three.js internetten (cdn.jsdelivr.net) yükleniyor. İlk açılışta internet bağlantın olduğundan emin ol, sonra sayfayı yenile.</p></div></div>
+
+<div id="hud" class="panel">
+  <h1>🍺 Tvarn Meyhanesi</h1>
+  <div class="sub">Kuzeyin en sıcak meyhanesi</div>
+  <div class="stats">
+    <div class="stat">İçerideki<b id="sCount">0</b></div>
+    <div class="stat">İçilen bira<b id="sBeer">0</b></div>
+    <div class="stat">Bayılan<b id="sFaint">0</b></div>
+    <div class="stat">Eve giden<b id="sLeft">0</b></div>
+  </div>
+  <button id="bRound">🍻 Herkese bira benden!</button>
+  <button id="bGuest">➕ Misafir çağır</button>
+  <button id="bSpeed">⏩ Hız 1x</button>
+  <button id="bTour">🎥 Kamera turu</button>
+  <button id="bMusic">🎵 Müzik açık</button>
+  <button id="bAmb">🔥 Ortam sesi açık</button>
+  <label class="row">Kalabalık <input id="crowd" type="range" min="3" max="22" value="13"> <span id="crowdV">13</span></label>
+  <label class="row">Ses <input id="vol" type="range" min="0" max="100" value="70"></label>
+</div>
+
+<div id="info" class="panel">
+  <h2 id="iName">-</h2>
+  <div class="st" id="iState">-</div>
+  <div class="small">Sarhoşluk</div>
+  <div class="bar"><div id="iDrunk"></div></div>
+  <div class="small" id="iMore">-</div>
+  <button id="iFollow" style="margin-top:8px">👁 Takip et</button>
+  <button id="iClose">✖</button>
+</div>
+<div id="help" class="panel">🖱 Sol tık sürükle: döndür · Sağ tık: kaydır · Tekerlek: yakınlaş · Bir vikinge tıkla: bilgi</div>
+<div id="tip"></div>
+
+<script>
+  // Three.js yüklenemezse kullanıcıya göster
+  window.__threeTimer = setTimeout(() => { if (!window.__sceneOk) document.getElementById('err').style.display = 'flex'; }, 12000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+window.__sceneOk = true;
+
+// =====================================================================
+//  Yardımcılar
+// =====================================================================
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
+const damp = (k, dt) => 1 - Math.exp(-k * dt);
+
+// =====================================================================
+//  Renderer / sahne / kamera
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a12);
+scene.fog = new THREE.Fog(0x070a12, 30, 60);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(9, 15, 17);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.8, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = 1.38;
+controls.minDistance = 4;
+controls.maxDistance = 38;
+controls.autoRotateSpeed = 0.6;
+
+// =====================================================================
+//  Prosedürel dokular
+// =====================================================================
+function canvasTex(w, h, fn, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  fn(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry); t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function planks(g, w, h, n, base) {
+  const pw = w / n;
+  for (let i = 0; i < n; i++) {
+    let y = -rand(0, h * 0.5);
+    while (y < h) {
+      const len = rand(h * 0.35, h * 0.9);
+      const v = rand(-18, 18);
+      g.fillStyle = `rgb(${base[0] + v | 0},${base[1] + v * 0.7 | 0},${base[2] + v * 0.4 | 0})`;
+      g.fillRect(i * pw, y, pw, len);
+      for (let k = 0; k < 34; k++) {
+        g.strokeStyle = `rgba(40,20,8,${rand(0.05, 0.22)})`; g.lineWidth = rand(0.5, 2);
+        const x = i * pw + rand(2, pw - 2);
+        g.beginPath(); g.moveTo(x, y);
+        g.bezierCurveTo(x + rand(-5, 5), y + len * 0.3, x + rand(-5, 5), y + len * 0.7, x + rand(-3, 3), y + len); g.stroke();
+      }
+      if (Math.random() < 0.45) {
+        const kx = i * pw + rand(8, pw - 8), ky = y + rand(10, len - 10);
+        g.fillStyle = 'rgba(45,22,8,.6)'; g.beginPath(); g.ellipse(kx, ky, rand(3, 6), rand(6, 11), 0, 0, 7); g.fill();
+      }
+      g.fillStyle = 'rgba(18,9,3,.95)'; g.fillRect(i * pw, y + len - 2, pw, 3);
+      y += len;
+    }
+    g.fillStyle = 'rgba(15,7,2,.95)'; g.fillRect(i * pw, 0, 3, h);
+  }
+}
+const floorTex = canvasTex(512, 1024, (g, w, h) => planks(g, w, h, 8, [118, 74, 40]), 4, 5);
+const woodTex = canvasTex(256, 256, (g, w, h) => planks(g, w, h, 4, [130, 85, 48]), 1, 1);
+const stoneTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#2a2622'; g.fillRect(0, 0, w, h);
+  let y = 0;
+  while (y < h) {
+    const rh = rand(36, 60); let x = -rand(0, 40);
+    while (x < w) {
+      const rw = rand(50, 95), c = rand(85, 135);
+      g.fillStyle = `rgb(${c | 0},${c * 0.95 | 0},${c * 0.88 | 0})`;
+      g.beginPath(); g.roundRect(x + 3, y + 3, rw - 6, rh - 6, 12); g.fill();
+      g.fillStyle = 'rgba(255,240,220,.08)'; g.beginPath(); g.roundRect(x + 6, y + 5, rw - 14, (rh - 10) * 0.4, 8); g.fill();
+      for (let k = 0; k < 25; k++) { g.fillStyle = `rgba(0,0,0,${rand(0.05, 0.15)})`; g.fillRect(x + rand(4, rw - 4), y + rand(4, rh - 4), 2, 2); }
+      x += rw;
+    }
+    y += rh;
+  }
+}, 1, 1);
+const plasterTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#7a6448'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,230,190'},${rand(0.02, 0.08)})`; g.fillRect(rand(0, w), rand(0, h), rand(1, 4), rand(1, 4)); }
+}, 3, 1);
+const rugTex = canvasTex(512, 384, (g, w, h) => {
+  g.fillStyle = '#6e1f17'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d9a648'; g.lineWidth = 10; g.strokeRect(22, 22, w - 44, h - 44);
+  g.strokeStyle = '#2b1410'; g.lineWidth = 6; g.strokeRect(40, 40, w - 80, h - 80);
+  g.fillStyle = '#d9a648';
+  for (let x = 60; x < w - 50; x += 28) { g.beginPath(); g.moveTo(x, 52); g.lineTo(x + 10, 62); g.lineTo(x, 72); g.lineTo(x - 10, 62); g.fill(); g.beginPath(); g.moveTo(x, h - 52); g.lineTo(x + 10, h - 62); g.lineTo(x, h - 72); g.lineTo(x - 10, h - 62); g.fill(); }
+  g.save(); g.translate(w / 2, h / 2); g.strokeStyle = '#e8c070'; g.lineWidth = 8;
+  for (let i = 0; i < 3; i++) { g.rotate(Math.PI * 2 / 3); g.beginPath(); g.moveTo(0, -70); g.lineTo(60, 35); g.lineTo(-60, 35); g.closePath(); g.stroke(); }
+  g.restore();
+  for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(0,0,0,${rand(0.03, 0.1)})`; g.fillRect(rand(0, w), rand(0, h), 2, 2); }
+});
+function shieldTex(c1, c2, pattern) {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = c1; g.fillRect(0, 0, w, h); g.fillStyle = c2; g.translate(w / 2, h / 2);
+    if (pattern === 0) { g.fillRect(-w, -h, w, h * 2); }
+    else if (pattern === 1) { for (let i = 0; i < 4; i += 2) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, w, i * Math.PI / 2, (i + 1) * Math.PI / 2); g.fill(); } }
+    else { for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(60, -20, 128, 0); g.lineTo(128, 40); g.quadraticCurveTo(50, 10, 0, 0); g.fill(); } }
+    for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(0,0,0,${rand(0.03, 0.12)})`; g.fillRect(rand(-w, w), rand(-h, h), 2, 2); }
+  });
+}
+const bannerTex = canvasTex(256, 512, (g, w, h) => {
+  g.fillStyle = '#5a1712'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c99a3c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 70, w, 10);
+  g.strokeStyle = '#e8c070'; g.lineWidth = 9; g.translate(w / 2, h * 0.42);
+  for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * Math.PI * 2 / 3); g.translate(0, -18); g.beginPath(); g.moveTo(0, -60); g.lineTo(52, 30); g.lineTo(-52, 30); g.closePath(); g.stroke(); g.restore(); }
+});
+function glowTex() {
+  return canvasTex(128, 128, (g, w, h) => {
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,220,150,1)'); gr.addColorStop(0.25, 'rgba(255,160,60,.55)'); gr.addColorStop(1, 'rgba(255,120,30,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+const GLOW = glowTex();
+
+// =====================================================================
+//  Malzemeler
+// =====================================================================
+const matWood = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xc89a6a, roughness: 0.8 });
+const matDarkWood = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x5a3a22, roughness: 0.85 });
+const matBeam = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x3d2615, roughness: 0.9 });
+const matStone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95 });
+const matSoot = new THREE.MeshStandardMaterial({ color: 0x15100c, roughness: 1 });
+const matPlaster = new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 1 });
+const matIron = new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.7, roughness: 0.45 });
+const matBrass = new THREE.MeshStandardMaterial({ color: 0xb8893a, metalness: 0.8, roughness: 0.35 });
+const matCandle = new THREE.MeshStandardMaterial({ color: 0xf0e2c0, roughness: 0.6, emissive: 0x332211 });
+const matFlame = new THREE.MeshBasicMaterial({ color: 0xffc060 });
+
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = scene, cast = true, receive = true) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = receive; parent.add(m); return m;
+}
+const box = (w, h, d, mat, x, y, z, p = scene, c = true) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, p, c);
+const cyl = (rt, rb, h, seg, mat, x, y, z, p = scene, c = true) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y, z, p, c);
+function glow(x, y, z, size, parent = scene, opacity = 0.8) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
+  s.position.set(x, y, z); s.scale.set(size, size, size); parent.add(s); return s;
+}
+
+// =====================================================================
+//  Oda
+// =====================================================================
+const RW = 14, RL = 20, WH = 3.4;
+const X0 = -RW / 2, X1 = RW / 2, Z0 = -RL / 2, Z1 = RL / 2;
+
+const floor = mesh(new THREE.PlaneGeometry(RW, RL), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85, color: 0xd8b08a }), 0, 0, 0, scene, false, true);
+floor.rotation.x = -Math.PI / 2;
+const outside = mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x141a12, roughness: 1 }), 0, -0.02, 0, scene, false, true);
+outside.rotation.x = -Math.PI / 2;
+const porch = box(3, 0.1, 3, matDarkWood, 1.5, 0.0, 11.6, scene, false);
+
+// Duvarlar: kameraya bakan duvar otomatik gizlenir
+const walls = [];
+function wallGroup(nx, nz) { const g = new THREE.Group(); scene.add(g); walls.push({ g, n: new THREE.Vector3(nx, 0, nz) }); return g; }
+const wN = wallGroup(0, -1), wS = wallGroup(0, 1), wW = wallGroup(-1, 0), wE = wallGroup(1, 0);
+
+function wallRun(g, axis, fixed, a, b, inward) {
+  const len = b - a, mid = (a + b) / 2, t = 0.3;
+  const P = (along, y, off = 0) => axis === 'x' ? [along, y, fixed + off * inward] : [fixed + off * inward, y, along];
+  const S = (L, H, T) => axis === 'x' ? [L, H, T] : [T, H, L];
+  let s = S(len, WH - 0.9, t); box(...s, matPlaster, ...P(mid, 0.9 + (WH - 0.9) / 2), g);
+  s = S(len, 0.9, t + 0.08); box(...s, matStone, ...P(mid, 0.45), g);
+  s = S(len, 0.22, t + 0.14); box(...s, matBeam, ...P(mid, WH - 0.11), g);
+  s = S(len, 0.14, t + 0.1); box(...s, matBeam, ...P(mid, 2.05), g);
+  for (let p = a + 0.15; p <= b - 0.1; p += 2.4) { s = S(0.22, WH, t + 0.16); box(...s, matBeam, ...P(p, WH / 2), g); }
+}
+wallRun(wN, 'x', Z0 - 0.15, X0 - 0.3, X1 + 0.3, 1);
+wallRun(wW, 'z', X0 - 0.15, Z0, Z1, 1);
+wallRun(wE, 'z', X1 + 0.15, Z0, Z1, -1);
+wallRun(wS, 'x', Z1 + 0.15, X0 - 0.3, 0.75, -1);
+wallRun(wS, 'x', Z1 + 0.15, 2.25, X1 + 0.3, -1);
+box(1.5, WH - 2.35, 0.3, matPlaster, 1.5, 2.35 + (WH - 2.35) / 2, Z1 + 0.15, wS);
+box(0.2, 2.4, 0.42, matBeam, 0.7, 1.2, Z1 + 0.1, wS); box(0.2, 2.4, 0.42, matBeam, 2.3, 1.2, Z1 + 0.1, wS);
+box(1.8, 0.2, 0.42, matBeam, 1.5, 2.4, Z1 + 0.1, wS);
+// Kapı (misafir yaklaşınca açılır)
+const doorPivot = new THREE.Group(); doorPivot.position.set(0.8, 0, Z1 + 0.05); wS.add(doorPivot);
+const door = box(1.4, 2.3, 0.08, matDarkWood, 0.7, 1.15, 0, doorPivot);
+for (const y of [0.5, 1.8]) box(1.3, 0.08, 0.1, matIron, 0.7, y, -0.03, doorPivot);
+cyl(0.05, 0.05, 0.04, 8, matIron, 1.25, 1.15, -0.06, doorPivot).rotation.x = Math.PI / 2;
+
+// Pencereler (ay ışığı)
+const matGlass = new THREE.MeshStandardMaterial({ color: 0x0c1830, emissive: 0x2a4a80, emissiveIntensity: 0.6, roughness: 0.2 });
+function windowAt(g, x, z, rotY) {
+  const w = new THREE.Group(); w.position.set(x, 2.1, z); w.rotation.y = rotY; g.add(w);
+  box(1.0, 0.9, 0.04, matGlass, 0, 0, 0, w, false);
+  box(1.15, 0.1, 0.12, matBeam, 0, 0.5, 0.02, w); box(1.15, 0.12, 0.2, matBeam, 0, -0.5, 0.05, w);
+  box(0.1, 1.0, 0.12, matBeam, -0.55, 0, 0.02, w); box(0.1, 1.0, 0.12, matBeam, 0.55, 0, 0.02, w);
+  box(0.05, 0.9, 0.06, matBeam, 0, 0, 0.03, w); box(1.0, 0.05, 0.06, matBeam, 0, 0, 0.03, w);
+}
+for (const z of [-6.5, -0.5, 5.5]) windowAt(wE, X1 - 0.02, z, -Math.PI / 2);
+for (const x of [-1.7, 2.6]) windowAt(wN, x, Z0 + 0.02, 0);
+for (const x of [-3.8, 4.8]) windowAt(wS, x, Z1 - 0.02, Math.PI);
+
+// Çatı kirişleri
+for (let z = -8; z <= 8; z += 4) box(RW + 0.4, 0.26, 0.3, matBeam, 0, WH + 0.05, z, scene, false);
+box(0.3, 0.26, RL, matBeam, 0, WH + 0.25, 0, scene, false);
+
+// =====================================================================
+//  Şömine
+// =====================================================================
+const FX = -5.3, FZ = -9.1;
+box(2.9, 0.22, 1.7, matStone, FX, 0.11, Z0 + 0.85);
+box(0.7, 1.45, 1.35, matStone, FX - 1.0, 0.95, Z0 + 0.68);
+box(0.7, 1.45, 1.35, matStone, FX + 1.0, 0.95, Z0 + 0.68);
+box(1.3, 1.4, 0.2, matSoot, FX, 0.9, Z0 + 0.1, scene, false);
+box(2.7, 0.4, 1.4, matStone, FX, 1.85, Z0 + 0.7);
+box(3.0, 0.12, 0.55, matDarkWood, FX, 2.11, Z0 + 1.2);
+box(2.2, WH - 2.05, 1.0, matStone, FX, 2.05 + (WH - 2.05) / 2, Z0 + 0.5);
+box(1.6, 0.6, 0.8, matStone, FX, WH + 0.6, Z0 + 0.5, scene, false);
+// Kütükler
+for (let i = 0; i < 3; i++) {
+  const l = cyl(0.09, 0.1, 0.9, 8, new THREE.MeshStandardMaterial({ color: 0x3b2414, roughness: 1, emissive: 0x401000, emissiveIntensity: 0.6 }), FX, 0.3 + (i === 2 ? 0.12 : 0), FZ + 0.15);
+  l.rotation.z = Math.PI / 2; l.rotation.y = (i - 1) * 0.5;
+}
+// Alevler
+const flames = [];
+const flameMatA = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const flameMatB = new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+for (let i = 0; i < 9; i++) {
+  const big = i < 5;
+  const f = mesh(new THREE.ConeGeometry(big ? 0.17 : 0.1, big ? 0.7 : 0.45, 8, 1, true), big ? flameMatA : flameMatB,
+    FX + rand(-0.35, 0.35), 0.62, FZ + 0.15 + rand(-0.15, 0.15), scene, false, false);
+  f.userData = { base: f.position.y, ph: rand(0, 10), sp: rand(6, 11) }; flames.push(f);
+}
+const fireGlow = glow(FX, 0.75, FZ + 0.4, 3.2, scene, 0.9);
+// Şömine üstü süsler: boynuzlu miğfer, içki boynuzu, mumlar
+{
+  const hg = new THREE.Group(); hg.position.set(FX - 0.6, 2.17, Z0 + 1.2); scene.add(hg);
+  mesh(new THREE.SphereGeometry(0.22, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), matIron, 0, 0, 0, hg);
+  for (const s of [-1, 1]) { const h = mesh(new THREE.ConeGeometry(0.05, 0.32, 8), new THREE.MeshStandardMaterial({ color: 0xe8dcc0 }), s * 0.22, 0.12, 0, hg); h.rotation.z = -0.9 * s; }
+  const horn = mesh(new THREE.ConeGeometry(0.07, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0xd9c49a, roughness: 0.5 }), FX + 0.5, 2.26, Z0 + 1.25);
+  horn.rotation.z = Math.PI / 2.4;
+  for (const dx of [0.95, 1.15, -1.2]) { cyl(0.04, 0.04, 0.2, 8, matCandle, FX + dx, 2.27, Z0 + 1.25, scene, false); mesh(new THREE.SphereGeometry(0.025, 6, 6), matFlame, FX + dx, 2.4, Z0 + 1.25, scene, false, false); glow(FX + dx, 2.4, Z0 + 1.25, 0.35); }
+}
+
+// Halı ve post
+const rug = mesh(new THREE.PlaneGeometry(2.8, 2.0), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }), -4.0, 0.012, -6.6, scene, false, true);
+rug.rotation.x = -Math.PI / 2; rug.rotation.z = 0.12;
+const pelt = mesh(new THREE.CircleGeometry(0.75, 9), new THREE.MeshStandardMaterial({ color: 0xcfc2aa, roughness: 1 }), -2.6, 0.016, -8.2, scene, false, true);
+pelt.rotation.x = -Math.PI / 2; pelt.scale.set(1.3, 0.8, 1);
+
+// =====================================================================
+//  Kupa
+// =====================================================================
+const mugGeo = {
+  body: new THREE.CylinderGeometry(0.075, 0.08, 0.17, 12, 1, true),
+  bottom: new THREE.CircleGeometry(0.08, 12),
+  ring: new THREE.CylinderGeometry(0.083, 0.083, 0.018, 12, 1, true),
+  handle: new THREE.TorusGeometry(0.045, 0.013, 6, 10, Math.PI * 1.2),
+  beer: new THREE.CylinderGeometry(0.068, 0.072, 1, 12),
+  foam: new THREE.CylinderGeometry(0.072, 0.072, 0.03, 12),
+};
+const mugMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xa87a4a, roughness: 0.8, side: THREE.DoubleSide });
+const beerMat = new THREE.MeshStandardMaterial({ color: 0xc8801a, roughness: 0.3, emissive: 0x3a1a00 });
+const foamMat = new THREE.MeshStandardMaterial({ color: 0xfff4dc, roughness: 0.9 });
+function makeMug() {
+  const g = new THREE.Group();
+  const b = mesh(mugGeo.body, mugMat, 0, 0.085, 0, g, true, false);
+  mesh(mugGeo.bottom, mugMat, 0, 0.003, 0, g, false, false).rotation.x = -Math.PI / 2;
+  for (const y of [0.04, 0.13]) mesh(mugGeo.ring, matIron, 0, y, 0, g, false, false);
+  const h = mesh(mugGeo.handle, mugMat, 0.085, 0.09, 0, g, false, false); h.rotation.z = -Math.PI * 0.6;
+  const beer = mesh(mugGeo.beer, beerMat, 0, 0, 0, g, false, false);
+  const foam = mesh(mugGeo.foam, foamMat, 0, 0, 0, g, false, false);
+  g.level = 1;
+  g.setLevel = (l) => { g.level = l; const hgt = Math.max(0.001, 0.15 * l); beer.scale.y = hgt; beer.position.y = 0.01 + hgt / 2; foam.visible = l > 0.05; foam.position.y = 0.01 + hgt + 0.012; beer.visible = l > 0.01; };
+  g.setLevel(1);
+  return g;
+}
+// =====================================================================
+//  Mobilya
+// =====================================================================
+const seats = [];        // oturma / ayakta durma yerleri
+const obstacles = [];    // yol bulma için engeller
+const tables = [];
+
+function chair(x, z, ang) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ang; scene.add(g);
+  box(0.48, 0.06, 0.48, matWood, 0, 0.48, 0, g);
+  for (const [lx, lz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) box(0.05, 0.48, 0.05, matDarkWood, lx, 0.24, lz, g);
+  box(0.48, 0.5, 0.06, matWood, 0, 0.78, -0.22, g);
+  box(0.05, 0.55, 0.05, matDarkWood, -0.21, 0.75, -0.22, g); box(0.05, 0.55, 0.05, matDarkWood, 0.21, 0.75, -0.22, g);
+}
+function candle(x, y, z) {
+  cyl(0.06, 0.07, 0.03, 10, matIron, x, y + 0.015, z, scene, false);
+  cyl(0.035, 0.04, 0.16, 8, matCandle, x, y + 0.11, z, scene, false);
+  const f = mesh(new THREE.SphereGeometry(0.025, 6, 6), matFlame, x, y + 0.22, z, scene, false, false); f.scale.y = 1.8;
+  const gl = glow(x, y + 0.23, z, 0.55, scene, 0.7);
+  candles.push({ f, gl, ph: rand(0, 10) });
+}
+const candles = [];
+function plate(x, y, z, food) {
+  cyl(0.15, 0.13, 0.025, 14, new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.6, metalness: 0.2 }), x, y + 0.012, z, scene, false);
+  if (food === 1) { const b = mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xa8692e, roughness: 0.9 }), x, y + 0.06, z); b.scale.set(1.3, 0.6, 0.9); }
+  if (food === 2) { const m = mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshStandardMaterial({ color: 0x7a3a1a, roughness: 0.7 }), x, y + 0.06, z); m.scale.set(1.4, 0.8, 1); cyl(0.015, 0.015, 0.12, 6, new THREE.MeshStandardMaterial({ color: 0xeee2c8 }), x + 0.11, y + 0.05, z, scene, false).rotation.z = Math.PI / 2; }
+}
+function roundTable(x, z) {
+  const t = { x, z, r: 0.82, h: 0.8 }; tables.push(t);
+  cyl(0.82, 0.8, 0.08, 24, matWood, x, 0.78, z);
+  cyl(0.09, 0.12, 0.74, 10, matDarkWood, x, 0.37, z);
+  box(0.9, 0.06, 0.12, matDarkWood, x, 0.03, z); box(0.12, 0.06, 0.9, matDarkWood, x, 0.03, z);
+  candle(x, 0.82, z);
+  plate(x + 0.32, 0.82, z - 0.15, Math.random() < 0.5 ? 1 : 2);
+  obstacles.push({ c: true, x, z, r: 0.98 });
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2, cx = x + Math.cos(a) * 1.18, cz = z + Math.sin(a) * 1.18;
+    const ang = Math.atan2(x - cx, z - cz);
+    chair(cx, cz, ang);
+    seats.push({ x: cx, z: cz, ang, h: 0.51, type: 'chair', table: t, mug: [x + (cx - x) * 0.5, 0.82, z + (cz - z) * 0.5] });
+  }
+}
+function longTable(x, z) {
+  const t = { x, z, h: 0.8 }; tables.push(t);
+  box(2.8, 0.09, 1.05, matWood, x, 0.78, z);
+  for (const s of [-1, 1]) { box(0.1, 0.74, 0.8, matDarkWood, x + s * 1.15, 0.37, z); }
+  box(2.3, 0.08, 0.08, matDarkWood, x, 0.2, z);
+  candle(x - 0.5, 0.825, z); candle(x + 0.6, 0.825, z);
+  plate(x, 0.825, z + 0.2, 2); plate(x + 1.0, 0.825, z - 0.15, 1);
+  obstacles.push({ x1: x - 1.6, x2: x + 1.6, z1: z - 0.78, z2: z + 0.78 });
+  for (const sz of [-1, 1]) for (const dx of [-0.75, 0.75]) {
+    const cx = x + dx, cz = z + sz * 0.98, ang = sz > 0 ? Math.PI : 0;
+    chair(cx, cz, ang);
+    seats.push({ x: cx, z: cz, ang, h: 0.51, type: 'chair', table: t, mug: [cx, 0.825, z + sz * 0.3] });
+  }
+}
+roundTable(-1.1, -6.4); roundTable(2.7, -7.2); roundTable(1.1, -2.0); roundTable(1.0, 2.6); roundTable(1.0, 6.7);
+longTable(4.9, 2.9); longTable(4.9, 8.1);
+
+// Ayakta içilen fıçı masa
+function makeBarrel(x, y, z, s = 1, lying = false, parent = scene) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); parent.add(g);
+  const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(0.3 + Math.sin(t * Math.PI) * 0.06, t * 0.9 - 0.45)); }
+  mesh(new THREE.LatheGeometry(pts, 18), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a6a3e, roughness: 0.85 }), 0, 0, 0, g);
+  for (const hy of [-0.32, 0.32]) mesh(new THREE.CylinderGeometry(0.345, 0.345, 0.04, 18, 1, true), matIron, 0, hy, 0, g, false);
+  for (const hy of [-0.44, 0.44]) mesh(new THREE.CircleGeometry(0.3, 18), matDarkWood, 0, hy, 0, g, false).rotation.x = hy > 0 ? -Math.PI / 2 : Math.PI / 2;
+  if (lying) { g.rotation.z = Math.PI / 2; cyl(0.025, 0.025, 0.12, 6, matBrass, 0, -0.48, 0, g, false); }
+  return g;
+}
+makeBarrel(5.3, 0.45, -5.6, 1.15);
+cyl(0.55, 0.55, 0.05, 16, matWood, 5.3, 0.97, -5.6);
+candle(5.3, 0.995, -5.6);
+obstacles.push({ c: true, x: 5.3, z: -5.6, r: 0.75 });
+for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.4; const sx = 5.3 + Math.cos(a) * 1.05, sz = -5.6 + Math.sin(a) * 1.05; seats.push({ x: sx, z: sz, ang: Math.atan2(5.3 - sx, -5.6 - sz), type: 'stand', table: { x: 5.3, z: -5.6, h: 1.0 }, mug: [5.3 + (sx - 5.3) * 0.4, 0.995, -5.6 + (sz + 5.6) * 0.4] }); }
+// Şömine başında ayakta durma yerleri
+for (const [sx, sz] of [[-4.8, -7.3], [-3.7, -7.5], [-3.1, -6.4]]) seats.push({ x: sx, z: sz, ang: Math.atan2(FX - sx, FZ - sz), type: 'stand', table: null, mug: null });
+
+// =====================================================================
+//  Bar
+// =====================================================================
+const BAR_X = -4.4;
+box(0.75, 1.05, 9.0, matDarkWood, BAR_X, 0.525, 2.6);
+box(0.95, 0.08, 9.2, matWood, BAR_X - 0.05, 1.09, 2.6);
+box(2.7, 1.05, 0.75, matDarkWood, -5.55, 0.525, -1.9);
+box(2.9, 0.08, 0.95, matWood, -5.5, 1.09, -1.9);
+box(0.08, 0.1, 9.0, matBrass, BAR_X + 0.42, 0.18, 2.6, scene, false); // ayak demiri
+obstacles.push({ x1: X0, x2: -3.95, z1: -2.45, z2: 7.6 });
+obstacles.push({ x1: X0, x2: -4.3, z1: 7.4, z2: Z1 });
+// Tabureler
+for (const z of [-0.2, 1.3, 2.8, 4.3, 5.8]) {
+  cyl(0.21, 0.2, 0.06, 14, matWood, -3.55, 0.76, z); for (let i = 0; i < 3; i++) { const a = i * 2.1; const l = box(0.04, 0.75, 0.04, matDarkWood, -3.55 + Math.cos(a) * 0.13, 0.37, z + Math.sin(a) * 0.13); l.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); }
+  seats.push({ x: -3.55, z, ang: -Math.PI / 2, h: 0.79, type: 'stool', table: null, mug: [-4.25, 1.13, z] });
+}
+const orderSpots = [0.55, 2.05, 3.55, 5.05].map(z => ({ x: -3.3, z, occ: null }));
+// Bar üstü: mumlar, kupalar
+for (const z of [-0.9, 3.0, 6.6]) candle(BAR_X - 0.1, 1.13, z);
+// Arka raflar & fıçılar
+for (const z of [0.2, 1.6, 3.0]) { box(0.7, 0.9, 0.2, matDarkWood, -6.55, 0.45, z - 0.45); box(0.7, 0.9, 0.2, matDarkWood, -6.55, 0.45, z + 0.45); makeBarrel(-6.5, 1.25, z, 0.85, true); }
+for (const y of [1.35, 1.95, 2.55]) {
+  box(0.4, 0.05, 2.6, matWood, -6.75, y, 5.5);
+  for (let i = 0; i < 9; i++) {
+    const col = pick([0x3a6a2a, 0x6a2a1a, 0x2a3a6a, 0x8a6a2a, 0x2a5a4a]);
+    const bm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
+    const bz = 4.4 + i * 0.26 + rand(-0.04, 0.04);
+    if (Math.random() < 0.7) { cyl(0.05, 0.06, 0.22, 8, bm, -6.72, y + 0.135, bz, scene, false); cyl(0.018, 0.022, 0.08, 6, bm, -6.72, y + 0.28, bz, scene, false); }
+    else { const mg = makeMug(); mg.position.set(-6.72, y + 0.025, bz); scene.add(mg); mg.setLevel(0); }
+  }
+}
+// Köşe: fıçı & sandık yığını
+makeBarrel(-6.35, 0.45, 8.3); makeBarrel(-5.6, 0.45, 8.6); makeBarrel(-6.3, 0.45, 9.3); makeBarrel(-6.0, 1.35, 8.75, 0.95);
+box(0.7, 0.6, 0.7, matWood, -4.95, 0.3, 9.4); box(0.55, 0.45, 0.55, matWood, -4.95, 0.83, 9.4).rotation.y = 0.4;
+// Bar üstü asılı fener
+function lantern(x, y, z, parent = scene) {
+  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
+  box(0.24, 0.03, 0.24, matIron, 0, 0.18, 0, g, false); box(0.24, 0.03, 0.24, matIron, 0, -0.18, 0, g, false);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.025, 0.36, 0.025, matIron, a * 0.11, 0, b * 0.11, g, false);
+  const f = mesh(new THREE.SphereGeometry(0.05, 8, 6), matFlame, 0, -0.04, 0, g, false, false); f.scale.y = 1.6;
+  const gl = glow(0, 0, 0, 1.2, g, 0.8);
+  return { g, f, gl };
+}
+
+// =====================================================================
+//  Duvar süsleri: kalkanlar, baltalar, sancak, aplikler
+// =====================================================================
+const shieldDefs = [['#c9a24a', '#7a1a14', 0], ['#2a4a7a', '#e0d0a0', 1], ['#5a2a1a', '#d9b45a', 2], ['#e0d0b0', '#2a5a3a', 1], ['#7a1a14', '#1a1a1a', 2], ['#2a5a3a', '#c9a24a', 0]];
+let si = 0;
+function shieldOn(g, x, y, z, rotY) {
+  const d = shieldDefs[si++ % shieldDefs.length];
+  const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = rotY; g.add(w);
+  const face = mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 28), new THREE.MeshStandardMaterial({ map: shieldTex(d[0], d[1], d[2]), roughness: 0.8 }), 0, 0, 0.05, w);
+  face.rotation.x = Math.PI / 2;
+  mesh(new THREE.TorusGeometry(0.45, 0.03, 6, 28), matIron, 0, 0, 0.06, w, false);
+  mesh(new THREE.SphereGeometry(0.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), matIron, 0, 0, 0.08, w, false).rotation.x = Math.PI / 2;
+}
+function axesOn(g, x, y, z, rotY) {
+  const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = rotY; g.add(w);
+  const shape = new THREE.Shape(); shape.moveTo(0, 0.05); shape.quadraticCurveTo(0.12, 0.08, 0.22, 0.18); shape.lineTo(0.22, -0.18); shape.quadraticCurveTo(0.12, -0.08, 0, -0.05); shape.closePath();
+  const bladeGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: false });
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group(); a.rotation.z = s * 0.6; a.position.z = 0.06; w.add(a);
+    cyl(0.025, 0.025, 1.1, 6, matDarkWood, 0, 0, 0, a);
+    const b = mesh(bladeGeo, matIron, 0, 0.42, -0.01, a); b.scale.x = s;
+  }
+}
+for (const z of [-3.5, 2.5, 8.2]) shieldOn(wE, X1 - 0.05, 2.15, z, -Math.PI / 2);
+shieldOn(wN, 0.4, 2.6, Z0 + 0.05, 0); shieldOn(wN, 4.6, 2.2, Z0 + 0.05, 0);
+shieldOn(wS, -1.4, 2.3, Z1 - 0.05, Math.PI); shieldOn(wS, 6.3, 2.3, Z1 - 0.05, Math.PI);
+shieldOn(scene, FX, 2.75, Z0 + 1.02, 0);
+axesOn(wN, 4.6, 2.2, Z0 + 0.1, 0); axesOn(wE, X1 - 0.08, 2.2, -0.5 + 3, -Math.PI / 2);
+axesOn(wS, -1.4, 2.3, Z1 - 0.1, Math.PI);
+{
+  const b = mesh(new THREE.PlaneGeometry(0.85, 1.7), new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 1, side: THREE.DoubleSide }), 0.4, 1.9, Z0 + 0.06, wN, false);
+  b.position.x = -3.2; // şömine ile pencere arası
+  const b2 = mesh(new THREE.PlaneGeometry(0.85, 1.7), new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 1, side: THREE.DoubleSide }), X0 + 0.06, 2.2, -4.6, wW, false); b2.rotation.y = Math.PI / 2;
+}
+const lanterns = [];
+function sconce(g, x, z, rotY) {
+  const w = new THREE.Group(); w.position.set(x, 2.35, z); w.rotation.y = rotY; g.add(w);
+  box(0.06, 0.06, 0.35, matIron, 0, 0.25, 0.17, w, false);
+  const L = lantern(0, 0, 0.35, w);
+  const wp = new THREE.Vector3(); L.g.getWorldPosition(wp);
+  const light = new THREE.PointLight(0xffa040, 7, 9, 1.6); light.position.copy(wp); scene.add(light);
+  lanterns.push({ ...L, light, base: 7, ph: rand(0, 10) });
+}
+sconce(wE, X1 - 0.05, -2.0, -Math.PI / 2);
+sconce(wE, X1 - 0.05, 6.8, -Math.PI / 2);
+sconce(wS, -1.0 + 4, Z1 - 0.05, Math.PI);
+// Bar lambası
+{
+  const L = lantern(BAR_X - 0.1, 2.5, 2.6);
+  cyl(0.01, 0.01, 0.75, 4, matIron, BAR_X - 0.1, 3.05, 2.6, scene, false);
+  const light = new THREE.PointLight(0xffa850, 9, 10, 1.5); light.position.set(BAR_X - 0.1, 2.45, 2.6); scene.add(light);
+  lanterns.push({ ...L, light, base: 9, ph: 3 });
+}
+// Avize
+const chandelier = new THREE.Group(); chandelier.position.set(1.0, 2.75, 0.3); scene.add(chandelier);
+mesh(new THREE.TorusGeometry(0.75, 0.06, 8, 24), matDarkWood, 0, 0, 0, chandelier).rotation.x = Math.PI / 2;
+for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.3; const c = cyl(0.008, 0.008, 0.75, 4, matIron, Math.cos(a) * 0.36, 0.33, Math.sin(a) * 0.36, chandelier, false); c.rotation.z = Math.cos(a) * 0.45; c.rotation.x = -Math.sin(a) * 0.45; }
+for (let i = 0; i < 8; i++) {
+  const a = i * Math.PI / 4, cx = Math.cos(a) * 0.75, cz = Math.sin(a) * 0.75;
+  cyl(0.035, 0.04, 0.16, 8, matCandle, cx, 0.12, cz, chandelier, false);
+  const f = mesh(new THREE.SphereGeometry(0.025, 6, 6), matFlame, cx, 0.23, cz, chandelier, false, false); f.scale.y = 1.8;
+  glow(cx, 0.24, cz, 0.6, chandelier, 0.7);
+}
+
+// =====================================================================
+//  Işıklar
+// =====================================================================
+scene.add(new THREE.HemisphereLight(0xffd2a0, 0x2a160a, 0.55));
+const sun = new THREE.DirectionalLight(0xffb36a, 0.9);
+sun.position.set(2, 14, 2); sun.target.position.set(0, 0, 0); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 30 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+const moon = new THREE.DirectionalLight(0x6a8cff, 0.25); moon.position.set(15, 6, -4); scene.add(moon);
+const fireLight = new THREE.PointLight(0xff7a2a, 30, 16, 1.4); fireLight.position.set(FX, 0.95, FZ + 0.9); scene.add(fireLight);
+const chLight = new THREE.PointLight(0xffb060, 22, 18, 1.3); chLight.position.set(1.0, 2.55, 0.3); scene.add(chLight);
+const chLight2 = new THREE.PointLight(0xffa050, 12, 12, 1.4); chLight2.position.set(2.5, 2.4, 6.5); scene.add(chLight2);
+
+// =====================================================================
+//  Parçacıklar: kıvılcım & toz
+// =====================================================================
+const EMB = 70;
+const embGeo = new THREE.BufferGeometry(); const embPos = new Float32Array(EMB * 3); const embVel = [];
+for (let i = 0; i < EMB; i++) { embPos.set([FX + rand(-0.4, 0.4), rand(0.4, 2), FZ + rand(0, 0.4)], i * 3); embVel.push(rand(0.4, 1.1)); }
+embGeo.setAttribute('position', new THREE.BufferAttribute(embPos, 3));
+const embers = new THREE.Points(embGeo, new THREE.PointsMaterial({ color: 0xffa040, size: 0.05, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+scene.add(embers);
+const DUST = 350;
+const dustGeo = new THREE.BufferGeometry(); const dustPos = new Float32Array(DUST * 3);
+for (let i = 0; i < DUST; i++) dustPos.set([rand(X0, X1), rand(0.2, WH), rand(Z0, Z1)], i * 3);
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffd8a0, size: 0.025, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+scene.add(dust);
+
+for (const t of tables) if (Math.random() < 0.7) { const m = makeMug(); m.position.set(t.x + rand(-0.3, 0.3), 0.825, t.z + rand(-0.3, 0.3)); m.setLevel(0); scene.add(m); }
+const looseMugs = []; // masaya bırakılan boş kupalar
+
+// =====================================================================
+//  Yol bulma ızgarası (A*)
+// =====================================================================
+const CELL = 0.25, GW = Math.round(RW / CELL), GH = Math.round(RL / CELL);
+const blocked = new Uint8Array(GW * GH);
+const cellX = x => clamp(Math.floor((x - X0) / CELL), 0, GW - 1);
+const cellZ = z => clamp(Math.floor((z - Z0) / CELL), 0, GH - 1);
+const cx2w = i => X0 + (i + 0.5) * CELL, cz2w = j => Z0 + (j + 0.5) * CELL;
+obstacles.push({ x1: X0, x2: -4.0, z1: Z0, z2: -7.6 }); // şömine
+for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+  const x = cx2w(i), z = cz2w(j); let b = x < X0 + 0.38 || x > X1 - 0.38 || z < Z0 + 0.38 || z > Z1 - 0.38;
+  if (!b) for (const o of obstacles) {
+    if (o.c ? (x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r : (x > o.x1 && x < o.x2 && z > o.z1 && z < o.z2)) { b = true; break; }
+  }
+  blocked[j * GW + i] = b ? 1 : 0;
+}
+const isBlocked = (x, z) => x < X0 || x > X1 || z < Z0 || z > Z1 || blocked[cellZ(z) * GW + cellX(x)] === 1;
+function nearestFree(i, j) {
+  if (!blocked[j * GW + i]) return [i, j];
+  for (let r = 1; r < 20; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < GW && b < GH && !blocked[b * GW + a]) return [a, b];
+  }
+  return [i, j];
+}
+function los(ax, az, bx, bz) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.1);
+  for (let k = 1; k < n; k++) { const t = k / n; if (isBlocked(ax + (bx - ax) * t, az + (bz - az) * t)) return false; }
+  return true;
+}
+function findPath(sx, sz, tx, tz) {
+  const [si_, sj] = nearestFree(cellX(sx), cellZ(sz)), [ti, tj] = nearestFree(cellX(tx), cellZ(tz));
+  const N = GW * GH, gS = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const start = sj * GW + si_, goal = tj * GW + ti;
+  const heap = []; const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const h = n => Math.hypot((n % GW) - ti, ((n / GW) | 0) - tj);
+  gS[start] = 0; push(h(start), start);
+  while (heap.length) {
+    const [, cur] = pop(); if (cur === goal) break; if (closed[cur]) continue; closed[cur] = 1;
+    const ci = cur % GW, cj = (cur / GW) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ni = ci + di, nj = cj + dj;
+      if (ni < 0 || nj < 0 || ni >= GW || nj >= GH) continue; const nn = nj * GW + ni;
+      if (blocked[nn] || closed[nn]) continue;
+      if (di && dj && (blocked[cj * GW + ni] || blocked[nj * GW + ci])) continue;
+      const g2 = gS[cur] + (di && dj ? 1.414 : 1);
+      if (g2 < gS[nn]) { gS[nn] = g2; from[nn] = cur; push(g2 + h(nn), nn); }
+    }
+  }
+  const raw = []; let n = goal; if (from[n] === -1 && n !== start) return [new THREE.Vector3(tx, 0, tz)];
+  while (n !== -1 && n !== start) { raw.push(new THREE.Vector3(cx2w(n % GW), 0, cz2w((n / GW) | 0))); n = from[n]; }
+  raw.reverse(); raw.push(new THREE.Vector3(tx, 0, tz));
+  // yol yumuşatma
+  const out = []; let ax = sx, az = sz, k = 0;
+  while (k < raw.length) {
+    let far = k; for (let m = raw.length - 1; m > k; m--) if (los(ax, az, raw[m].x, raw[m].z)) { far = m; break; }
+    out.push(raw[far]); ax = raw[far].x; az = raw[far].z; k = far + 1;
+  }
+  return out;
+}
+function randomOpenPoint(x1, x2, z1, z2) {
+  for (let i = 0; i < 40; i++) { const x = rand(x1, x2), z = rand(z1, z2); if (!isBlocked(x, z)) return { x, z }; }
+  return { x: -2.5, z: 2 };
+}
+const DOOR_IN = new THREE.Vector3(1.5, 0, 9.1), DOOR_OUT = new THREE.Vector3(1.5, 0, 12.6);
+
+// =====================================================================
+//  Konuşma balonları
+// =====================================================================
+function bubbleSprite(text, opts = {}) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = `bold ${opts.size || 30}px "Segoe UI", "Segoe UI Emoji", sans-serif`; g.font = font;
+  const tw = Math.ceil(g.measureText(text).width), w = tw + 36, h = (opts.size || 30) + 30;
+  c.width = w; c.height = h + 14; g.font = font;
+  if (!opts.plain) {
+    g.fillStyle = 'rgba(255,244,220,.95)'; g.strokeStyle = '#6b3f17'; g.lineWidth = 3;
+    g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 14); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(w / 2 - 9, h - 3); g.lineTo(w / 2, h + 11); g.lineTo(w / 2 + 9, h - 3); g.fill();
+    g.beginPath(); g.moveTo(w / 2 - 9, h - 2); g.lineTo(w / 2, h + 11); g.lineTo(w / 2 + 9, h - 2); g.stroke();
+  }
+  g.fillStyle = opts.color || '#2a1608'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  const sc = (opts.scale || 0.0105); s.scale.set(c.width * sc, c.height * sc, 1); s.renderOrder = 999;
+  return s;
+}
+const floaters = []; // {s, life, max, vy, follow}
+
+// =====================================================================
+//  Ses: prosedürel taverna müziği + ortam sesleri (WebAudio)
+// =====================================================================
+const Audio = (() => {
+  let ctx = null, master, musicBus, ambBus, reverb, revSend;
+  let musicOn = true, ambOn = true, started = false;
+  const EIGHTH = 0.23;
+  const SCALE = [0, 2, 3, 5, 7, 9, 10]; // D dorian
+  const freq = (deg, base = 293.66) => { const o = Math.floor(deg / 7), m = ((deg % 7) + 7) % 7; return base * Math.pow(2, (SCALE[m] + 12 * o) / 12); };
+  // Orijinal ezgi (6/8) — [derece, sekizlik süre]
+  const A = [[[0,2],[2,1],[4,2],[2,1]], [[3,2],[4,1],[5,2],[4,1]], [[6,2],[5,1],[4,2],[3,1]], [[4,3],[2,3]],
+             [[0,2],[2,1],[4,2],[7,1]], [[6,2],[4,1],[5,2],[3,1]], [[4,2],[3,1],[2,2],[1,1]], [[0,6]]];
+  const B = [[[7,2],[6,1],[7,2],[9,1]], [[8,2],[7,1],[6,2],[4,1]], [[5,2],[6,1],[7,2],[5,1]], [[4,3],[6,3]],
+             [[7,2],[9,1],[8,2],[7,1]], [[6,2],[5,1],[4,2],[2,1]], [[3,2],[4,1],[1,2],[2,1]], [[0,3],[4,1],[2,1],[1,1]]];
+  const rootsA = [0, 3, 6, 0, 0, 6, 4, 0], rootsB = [0, 6, 5, 4, 0, 6, 3, 0];
+  const form = ['A', 'A', 'B', 'B'];
+  let nextTime = 0, bar = 0, timer = null, drones = [];
+  const beatListeners = [];
+
+  function init() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.7;
+    const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+    musicBus = ctx.createGain(); musicBus.gain.value = 0.55; musicBus.connect(master);
+    ambBus = ctx.createGain(); ambBus.gain.value = 0.9; ambBus.connect(master);
+    // oda yankısı
+    reverb = ctx.createConvolver();
+    const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    reverb.buffer = ir; revSend = ctx.createGain(); revSend.gain.value = 0.32; revSend.connect(reverb); reverb.connect(master);
+  }
+  function noiseBuffer(sec) { const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function out(node, rev = 0.5) { node.connect(musicBus); const s = ctx.createGain(); s.gain.value = rev; node.connect(s); s.connect(revSend); }
+
+  function pluck(t, f, vel = 0.25, dur = 1.3) {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), g2 = ctx.createGain();
+    o1.type = 'triangle'; o2.type = 'sawtooth'; o1.frequency.value = f; o2.frequency.value = f * 1.003; g2.gain.value = 0.25;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(500, t + dur * 0.6); lp.Q.value = 2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); out(g, 0.4);
+    o1.start(t); o2.start(t); o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
+  function flute(t, f, dur, vel = 0.13) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), g2 = ctx.createGain();
+    o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f; g2.gain.value = 0.18;
+    lfo.frequency.value = 5.3; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.012, t + Math.min(0.25, dur * 0.6));
+    lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    const end = t + dur;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.05); g.gain.setValueAtTime(vel * 0.85, Math.max(t + 0.06, end - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, end + 0.12);
+    o.connect(g); o2.connect(g2); g2.connect(g); out(g, 0.6);
+    // nefes sesi
+    const n = ctx.createBufferSource(); n.buffer = noiseBuffer(0.12); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 3; const ng = ctx.createGain(); ng.gain.setValueAtTime(0.05, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    n.connect(bp); bp.connect(ng); out(ng, 0.3); n.start(t);
+    [o, o2, lfo].forEach(x => { x.start(t); x.stop(end + 0.2); });
+  }
+  function drum(t, vel = 0.5, low = true) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(low ? 110 : 190, t); o.frequency.exponentialRampToValueAtTime(low ? 48 : 120, t + 0.15);
+    g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.35 : 0.15));
+    o.connect(g); out(g, 0.25); o.start(t); o.stop(t + 0.4);
+    const n = ctx.createBufferSource(); n.buffer = noiseBuffer(0.08); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = low ? 900 : 2500;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(vel * 0.35, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    n.connect(lp); lp.connect(ng); out(ng, 0.2); n.start(t);
+  }
+  function startDrones() {
+    const t = ctx.currentTime;
+    for (const [f, v] of [[73.42, 0.05], [110, 0.035], [146.83, 0.02]]) {
+      const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.value = 420;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 2);
+      o.connect(lp); lp.connect(g); out(g, 0.3); o.start(); drones.push({ o, g });
+    }
+  }
+  function stopDrones() { const t = ctx.currentTime; drones.forEach(d => { d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(d.g.gain.value, t); d.g.gain.linearRampToValueAtTime(0, t + 0.6); d.o.stop(t + 0.7); }); drones = []; }
+
+  function scheduleBar(t0) {
+    const section = form[Math.floor(bar / 8) % form.length], bi = bar % 8;
+    const mel = section === 'A' ? A[bi] : B[bi], root = (section === 'A' ? rootsA : rootsB)[bi];
+    const lap = Math.floor(bar / 32);
+    const lead = lap % 2 === 0 ? 'flute' : 'pluck';
+    // ezgi
+    let e = 0;
+    for (const [d, len] of mel) {
+      const t = t0 + e * EIGHTH;
+      if (lead === 'flute') flute(t, freq(d), len * EIGHTH * 0.95);
+      else { pluck(t, freq(d), 0.22, 0.9); if (len >= 3) pluck(t + EIGHTH * 1.5, freq(d), 0.12, 0.6); }
+      e += len;
+    }
+    // lir arpeji
+    const ch = [root, root + 2, root + 4, root + 7, root + 4, root + 2];
+    ch.forEach((d, i) => pluck(t0 + i * EIGHTH, freq(d - 7), i === 0 ? 0.2 : 0.11, 1.1));
+    // davul
+    drum(t0, 0.55, true); drum(t0 + 3 * EIGHTH, 0.35, true);
+    if (Math.random() < 0.6) drum(t0 + 2 * EIGHTH, 0.15, false);
+    if (Math.random() < 0.7) drum(t0 + 5 * EIGHTH, 0.18, false);
+    if (bi === 7) { drum(t0 + 4 * EIGHTH, 0.25, false); drum(t0 + 5 * EIGHTH, 0.3, false); }
+    for (let i = 0; i < 6; i += 3) { const at = t0 + i * EIGHTH; beatListeners.forEach(fn => setTimeout(() => fn(i === 0), Math.max(0, (at - ctx.currentTime) * 1000))); }
+    bar++;
+  }
+  function tick() {
+    while (nextTime < ctx.currentTime + 0.3) { scheduleBar(nextTime); nextTime += 6 * EIGHTH; }
+  }
+  function startMusic() { if (!ctx || timer) return; nextTime = ctx.currentTime + 0.2; startDrones(); timer = setInterval(tick, 50); }
+  function stopMusic() { if (!timer) return; clearInterval(timer); timer = null; stopDrones(); }
+
+  // ortam: şömine çıtırtısı + kalabalık uğultusu
+  let murmurGain = null, crackleTimer = null, roarGain = null;
+  function startAmbience() {
+    if (murmurGain) return;
+    const nb = noiseBuffer(4);
+    const roar = ctx.createBufferSource(); roar.buffer = nb; roar.loop = true; const rl = ctx.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 180;
+    roarGain = ctx.createGain(); roarGain.gain.value = 0.12; roar.connect(rl); rl.connect(roarGain); roarGain.connect(ambBus); roar.start();
+    const mur = ctx.createBufferSource(); mur.buffer = nb; mur.loop = true; mur.playbackRate.value = 0.7;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.8;
+    const bp2 = ctx.createBiquadFilter(); bp2.type = 'peaking'; bp2.frequency.value = 900; bp2.gain.value = 6;
+    murmurGain = ctx.createGain(); murmurGain.gain.value = 0.0; mur.connect(bp); bp.connect(bp2); bp2.connect(murmurGain); murmurGain.connect(ambBus); mur.start();
+    const crack = () => {
+      if (ambOn) {
+        const t = ctx.currentTime, n = ctx.createBufferSource(); n.buffer = noiseBuffer(0.03);
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = rand(1500, 5000);
+        const g = ctx.createGain(); const v = rand(0.05, 0.25); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + rand(0.01, 0.04));
+        n.connect(hp); hp.connect(g); g.connect(ambBus); n.start(t);
+      }
+      crackleTimer = setTimeout(crack, Math.random() < 0.2 ? rand(10, 40) : rand(60, 350));
+    };
+    crack();
+  }
+  function clink() {
+    if (!ctx || !ambOn) return; const t = ctx.currentTime;
+    for (const [f, v] of [[1180, 0.08], [1730, 0.05], [2610, 0.03]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * rand(0.97, 1.03);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.connect(g); g.connect(ambBus); o.start(t); o.stop(t + 0.4);
+    }
+    // ahşap kupa "tok" sesi
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(260, t + 0.08);
+    g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(ambBus); o.start(t); o.stop(t + 0.15);
+  }
+  return {
+    start() { init(); if (ctx.state === 'suspended') ctx.resume(); if (!started) { started = true; startAmbience(); if (musicOn) startMusic(); } },
+    toggleMusic() { musicOn = !musicOn; if (!ctx) return musicOn; musicOn ? startMusic() : stopMusic(); return musicOn; },
+    toggleAmb() { ambOn = !ambOn; if (ambBus) ambBus.gain.value = ambOn ? 0.9 : 0; return ambOn; },
+    setVolume(v) { if (master) master.gain.value = v; },
+    setCrowd(n) { if (murmurGain) murmurGain.gain.value = ambOn ? Math.min(0.09, n * 0.006) : 0; },
+    setFire(v) { if (roarGain) roarGain.gain.value = 0.08 + v * 0.06; },
+    clink, onBeat(fn) { beatListeners.push(fn); },
+    get playing() { return !!timer; },
+  };
+})();
+
+// müzik ritmine göre sallanma
+let beatPulse = 0;
+Audio.onBeat(strong => { beatPulse = strong ? 1 : 0.6; });
+
+// =====================================================================
+//  Viking karakterler
+// =====================================================================
+const G = {
+  thigh: new THREE.CylinderGeometry(0.11, 0.1, 0.45, 8), shin: new THREE.CylinderGeometry(0.095, 0.085, 0.42, 8),
+  boot: new THREE.BoxGeometry(0.17, 0.13, 0.3), torso: new THREE.CylinderGeometry(0.29, 0.34, 0.72, 12),
+  belt: new THREE.CylinderGeometry(0.345, 0.345, 0.1, 12), buckle: new THREE.BoxGeometry(0.1, 0.08, 0.03),
+  mantle: new THREE.CylinderGeometry(0.37, 0.41, 0.2, 12), head: new THREE.SphereGeometry(0.22, 16, 12),
+  eye: new THREE.SphereGeometry(0.028, 6, 6), nose: new THREE.SphereGeometry(0.05, 8, 6),
+  beard: new THREE.ConeGeometry(0.19, 0.42, 10), stache: new THREE.BoxGeometry(0.22, 0.05, 0.06),
+  hairCap: new THREE.SphereGeometry(0.235, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), braid: new THREE.CylinderGeometry(0.05, 0.03, 0.5, 6),
+  helmet: new THREE.SphereGeometry(0.25, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), helmBand: new THREE.TorusGeometry(0.248, 0.025, 6, 20),
+  horn: new THREE.ConeGeometry(0.055, 0.32, 8), noseGuard: new THREE.BoxGeometry(0.04, 0.15, 0.03),
+  upperArm: new THREE.CylinderGeometry(0.085, 0.08, 0.34, 8), foreArm: new THREE.CylinderGeometry(0.078, 0.07, 0.3, 8),
+  hand: new THREE.SphereGeometry(0.08, 8, 6), apron: new THREE.BoxGeometry(0.5, 0.65, 0.05),
+  ring: new THREE.RingGeometry(0.45, 0.55, 32),
+};
+const matCache = {};
+const M = (color, extra = {}) => { const k = color + JSON.stringify(extra); return matCache[k] || (matCache[k] = new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra })); };
+const SKIN = [0xf1c9a5, 0xe6b48f, 0xd29b74, 0xf6d9c4, 0xb9805a];
+const HAIR = [0xd8792a, 0xe8c06a, 0x5a3a22, 0x8b4a1e, 0xb0aca2, 0x2a1d14, 0xf0dca0, 0xa8401a];
+const TUNIC = [0x7a2e22, 0x2f4a6b, 0x4b5e2e, 0x6b4a2a, 0x5a3b5e, 0x8a6a3a, 0x3a5a5a, 0x8a3a1a];
+const PANTS = [0x3b3127, 0x4a3b2a, 0x2f3540, 0x50402e];
+const FUR = [0x8a7a68, 0x5a4636, 0xcfc2aa, 0x3a2e24];
+const NAMES_M = ['Bjorn', 'Ragnar', 'Ulf', 'Leif', 'Ivar', 'Gunnar', 'Halfdan', 'Torvald', 'Erik', 'Sven', 'Olaf', 'Harald', 'Knut', 'Rollo', 'Floki', 'Arne', 'Sigurd', 'Ketil', 'Hrolf', 'Egil'];
+const NAMES_F = ['Sigrid', 'Astrid', 'Freya', 'Ingrid', 'Lagertha', 'Helga', 'Gudrun', 'Thyra', 'Ragnhild', 'Solveig'];
+const NICKS = ['Kızılsakal', 'Ayıpençe', 'Demirkol', 'Kemikkıran', 'Yalınayak', 'Kurtyürek', 'Bal-Boğaz', 'Gökgözlü', 'Fıçıgöbek', 'Baltacı', 'Uzunsakal', 'Kılıçdiş', 'Tekgöz', 'Buzyumruk', 'Kuzgun'];
+
+const LINES = {
+  order: ['Bir bira, usta!', 'Mead getir!', 'En büyük kupadan!', 'Susuzluktan öldüm!', 'Doldur bakalım!'],
+  chat: ['Skål!', "Odin'e!", 'Bu bira efsane!', "Valhalla'da böylesi yok!", 'Dün bir ayı yendim!', 'Denizler bizi bekler!', 'Thor bizimle!', 'Şu ateş ne güzel...', 'Yarın baskına gidiyoruz!'],
+  drunk: ['Hık!', 'Ben... sarhoş değilim!', 'Dünya neden dönüyor?', 'Bir tane daha... hık!', 'Seni seviyorum kardeşim!', 'Ben bir şarkı biliyorum!', 'Kim iteledi masayı?', 'Hık! Skååål!'],
+  sing: ['🎵 Hey hey, deniz bizi çağırır!', '🎵 Lalalaaa!', '🎵 Ho-ho, kupaları kaldır!', '🎵 Valhalla, Valhallaaa!'],
+  leave: ['İyi geceler savaşçılar!', 'Karım beni öldürecek...', 'Yarın yine geliriz!', 'Ben kaçar!', 'Gemiye dönüyorum.'],
+  faint: ['Ben... iyiyim... *güm*', 'Biraz... kestireyim...', 'Odin... sen misin?'],
+  wake: ['Neredeyim ben?', 'Kafam...', 'Kim yedi benim balımı?', 'Eve gideyim en iyisi.'],
+  barman: ['Al bakalım!', 'Taze fıçıdan!', 'Afiyet olsun!', 'Sıradaki!'],
+};
+
+const stats = { beers: 0, fainted: 0, left: 0 };
+const npcs = [];
+const pickables = [];
+
+class Viking {
+  constructor(role = 'guest') {
+    this.role = role;
+    this.female = role === 'guest' && Math.random() < 0.3;
+    this.name = (this.female ? pick(NAMES_F) : pick(NAMES_M)) + ' ' + pick(NICKS);
+    if (role === 'bartender') this.name = 'Usta Grimr';
+    this.drunk = 0; this.tolerance = rand(1.8, 4.2); this.mugs = 0; this.speed = rand(1.2, 1.6);
+    this.state = 'idle'; this.stateTime = 0; this.path = []; this.moving = false; this.phase = rand(0, 10); this.ph = rand(0, 10);
+    this.heading = 0; this.seat = null; this.spot = null; this.mug = null;
+    this.drinkT = -1; this.cheerT = -1; this.danceT = -1; this.sipT = rand(2, 5); this.chatT = rand(4, 14);
+    this.pose = { thL: 0, thR: 0, knL: 0, knR: 0, shL: 0, shR: 0, elL: -0.15, elR: -0.15, shLz: -0.1, shRz: 0.1, spine: 0, spineZ: 0, head: 0, headY: 0, bob: 0, rootY: 0, fall: 0, fallY: 0, tilt: 0 };
+    this.build();
+  }
+  build() {
+    const skin = M(pick(SKIN)), hair = M(pick(HAIR)), tunic = M(pick(TUNIC)), pants = M(pick(PANTS)), wrap = M(0x8a7a5a), bootM = M(0x2e1e12), leather = M(0x4a2e18);
+    const big = this.role === 'bartender' ? 1.12 : rand(0.92, 1.08);
+    this.root = new THREE.Group(); this.root.userData.npc = this;
+    this.body = new THREE.Group(); this.root.add(this.body); this.body.scale.setScalar(big);
+    this.hips = new THREE.Group(); this.hips.position.y = 0.9; this.body.add(this.hips);
+    const add = (geo, mat, x, y, z, p) => { const m = mesh(geo, mat, x, y, z, p, true, false); pickables.push(m); return m; };
+    this.thigh = []; this.knee = [];
+    for (const s of [-1, 1]) {
+      const th = new THREE.Group(); th.position.x = 0.14 * s; this.hips.add(th);
+      add(G.thigh, pants, 0, -0.225, 0, th);
+      const kn = new THREE.Group(); kn.position.y = -0.45; th.add(kn);
+      add(G.shin, wrap, 0, -0.2, 0, kn); add(G.boot, bootM, 0, -0.4, 0.05, kn);
+      this.thigh.push(th); this.knee.push(kn);
+    }
+    this.spine = new THREE.Group(); this.hips.add(this.spine);
+    const torso = add(G.torso, tunic, 0, 0.36, 0, this.spine);
+    if (this.role === 'bartender') torso.scale.set(1.15, 1, 1.15);
+    add(G.belt, leather, 0, 0.08, 0, this.spine); add(G.buckle, M(0xc9a24a, { metalness: 0.7, roughness: 0.4 }), 0, 0.08, 0.35, this.spine);
+    if (this.role === 'bartender') add(G.apron, M(0xd8c8a8), 0, 0.15, 0.37, this.spine);
+    else if (Math.random() < 0.6) add(G.mantle, M(pick(FUR)), 0, 0.64, 0, this.spine);
+    this.headG = new THREE.Group(); this.headG.position.y = 0.9; this.spine.add(this.headG);
+    add(G.head, skin, 0, 0.12, 0, this.headG);
+    for (const s of [-1, 1]) add(G.eye, M(0x1a1410), s * 0.08, 0.15, 0.2, this.headG);
+    add(G.nose, skin, 0, 0.1, 0.22, this.headG);
+    const helmet = this.role === 'guest' && Math.random() < 0.5;
+    if (!this.female) {
+      const bd = add(G.beard, hair, 0, -0.04, 0.13, this.headG); bd.rotation.x = Math.PI - 0.22;
+      if (this.role === 'bartender') bd.scale.set(1.2, 1.4, 1.2);
+      add(G.stache, hair, 0, 0.05, 0.2, this.headG);
+    } else {
+      for (const s of [-1, 1]) { const b = add(G.braid, hair, s * 0.17, -0.08, -0.04, this.headG); b.rotation.z = s * 0.1; }
+    }
+    if (helmet) {
+      add(G.helmet, M(0x7a7a80, { metalness: 0.6, roughness: 0.45 }), 0, 0.18, 0, this.headG);
+      const band = add(G.helmBand, M(0x9a7a3a, { metalness: 0.6, roughness: 0.4 }), 0, 0.18, 0, this.headG); band.rotation.x = Math.PI / 2;
+      add(G.noseGuard, M(0x7a7a80, { metalness: 0.6, roughness: 0.45 }), 0, 0.13, 0.245, this.headG);
+      if (Math.random() < 0.75) for (const s of [-1, 1]) { const h = add(G.horn, M(0xe8dcc0), s * 0.23, 0.3, 0, this.headG); h.rotation.z = -0.9 * s; }
+    } else {
+      const cap = add(G.hairCap, hair, 0, 0.12, -0.01, this.headG); cap.rotation.x = -0.5;
+      if (this.role === 'bartender') cap.visible = false;
+    }
+    this.sh = []; this.el = [];
+    for (const s of [-1, 1]) {
+      const sh = new THREE.Group(); sh.position.set(0.38 * s, 0.62, 0); this.spine.add(sh);
+      add(G.upperArm, tunic, 0, -0.17, 0, sh);
+      const el = new THREE.Group(); el.position.y = -0.34; sh.add(el);
+      add(G.foreArm, Math.random() < 0.5 ? skin : leather, 0, -0.15, 0, el); add(G.hand, skin, 0, -0.32, 0, el);
+      this.sh.push(sh); this.el.push(el);
+    }
+    this.mugPivot = new THREE.Group(); this.mugPivot.position.set(0, -0.33, 0); this.el[1].add(this.mugPivot);
+    this.root.traverse(o => { if (o.isMesh) o.userData.npc = this; });
+  }
+  holdMug(m) { if (this.mug && this.mug !== m) this.mug.parent?.remove(this.mug); this.mug = m; m.position.set(0, -0.085, 0.1); m.rotation.set(0, -Math.PI / 2, 0); this.mugPivot.add(m); }
+  dropMug(toTable) {
+    if (!this.mug) return; const m = this.mug; this.mug = null;
+    if (toTable && this.seat && this.seat.mug) { m.parent.remove(m); m.position.set(this.seat.mug[0] + rand(-0.08, 0.08), this.seat.mug[1], this.seat.mug[2] + rand(-0.08, 0.08)); m.rotation.set(0, rand(0, 6), 0); scene.add(m); looseMugs.push({ m, t: 30 }); }
+    else m.parent.remove(m);
+  }
+  say(text, dur = 2.6) {
+    if (this.bubble) { this.bubble.life = 0; }
+    const s = bubbleSprite(text); scene.add(s);
+    this.bubble = { s, life: dur, max: dur, follow: this, off: 2.55 }; floaters.push(this.bubble);
+  }
+  get df() { return clamp(this.drunk / this.tolerance, 0, 1.3); }
+  get pos() { return this.root.position; }
+  setState(s) { this.state = s; this.stateTime = 0; }
+
+  // ---------- hareket
+  goTo(x, z, cb) { this.path = findPath(this.pos.x, this.pos.z, x, z); this.onArrive = cb; this.moving = true; }
+  goDirect(pts, cb) { this.path = pts.map(p => p.clone()); this.onArrive = cb; this.moving = true; }
+  follow(dt, t) {
+    if (!this.path.length) { this.moving = false; const cb = this.onArrive; this.onArrive = null; cb && cb(); return; }
+    const tgt = this.path[0], dx = tgt.x - this.pos.x, dz = tgt.z - this.pos.z, d = Math.hypot(dx, dz);
+    const df = Math.min(this.df, 1);
+    const sp = this.speed * (1 - 0.4 * df);
+    if (d < 0.12) { this.path.shift(); return; }
+    let hd = Math.atan2(dx, dz) + Math.sin(t * 2.1 + this.ph) * 0.65 * df * Math.min(1, d);
+    let nx = this.pos.x + Math.sin(hd) * sp * dt, nz = this.pos.z + Math.cos(hd) * sp * dt;
+    if (isBlocked(nx, nz) && !isBlocked(this.pos.x, this.pos.z)) { hd = Math.atan2(dx, dz); nx = this.pos.x + Math.sin(hd) * sp * dt; nz = this.pos.z + Math.cos(hd) * sp * dt; }
+    // diğer vikinglerden hafifçe kaçın
+    for (const o of npcs) { if (o === this || o.state === 'seated') continue; const ox = nx - o.pos.x, oz = nz - o.pos.z, od = ox * ox + oz * oz; if (od < 0.25 && od > 0.0001) { nx += ox * 0.6 * dt; nz += oz * 0.6 * dt; } }
+    this.pos.x = nx; this.pos.z = nz;
+    this.heading = lerpAngle(this.heading, hd, damp(8, dt));
+    this.phase += dt * sp * 4.4;
+  }
+
+  // ---------- davranışlar
+  goToBar() {
+    const free = orderSpots.filter(s => !s.occ);
+    if (!free.length) { const w = randomOpenPoint(-2.9, -2.0, -1, 7); this.setState('waitSpot'); this.goTo(w.x, w.z, () => { this.setState('idleWait'); this.waitT = rand(2, 4); }); return; }
+    const spot = pick(free); spot.occ = this; this.spot = spot; this.setState('toBar');
+    this.goTo(spot.x, spot.z, () => { this.setState('atBar'); this.targetHeading = -Math.PI / 2; bartender.queue.push(this); if (Math.random() < 0.7) this.say(pick(LINES.order)); });
+  }
+  receiveMug(m) {
+    this.holdMug(m); this.mugs++; stats.beers++;
+    if (this.spot) { this.spot.occ = null; this.spot = null; }
+    this.chooseSeat();
+  }
+  chooseSeat() {
+    const free = seats.filter(s => !s.occ);
+    let seat;
+    if (free.length) { seat = Math.random() < 0.35 ? free.reduce((a, b) => (Math.hypot(a.x - this.pos.x, a.z - this.pos.z) < Math.hypot(b.x - this.pos.x, b.z - this.pos.z) ? a : b)) : pick(free); }
+    else { const p = randomOpenPoint(-2.5, 6, -9, 9); seat = { x: p.x, z: p.z, ang: rand(-3, 3), type: 'stand', table: null, mug: null, adhoc: true }; }
+    seat.occ = this; this.seat = seat; this.setState('toSeat');
+    this.goTo(seat.x, seat.z, () => this.sitDown());
+  }
+  sitDown() {
+    const s = this.seat; this.pos.x = s.x; this.pos.z = s.z; this.targetHeading = s.ang;
+    this.setState('seated'); this.sipT = rand(1.5, 4); this.chatT = rand(3, 12);
+  }
+  releaseSeat() { if (this.seat) { this.seat.occ = null; this.seat = null; } }
+  finishMug() {
+    this.dropMug(true);
+    const df = this.df;
+    if (df >= 1) { Math.random() < 0.55 ? this.passOut() : this.leave(); return; }
+    const r = Math.random();
+    if (r < 0.62) { this.releaseSeat(); this.goToBar(); }
+    else if (r < 0.8) this.leave();
+    else this.wander();
+  }
+  wander() {
+    this.releaseSeat();
+    const p = randomOpenPoint(-4.6, -2.6, -8.0, -5.8);
+    this.setState('toWander'); this.goTo(p.x, p.z, () => { this.setState('wander'); this.targetHeading = Math.atan2(FX - this.pos.x, FZ - this.pos.z); this.waitT = rand(6, 12); });
+  }
+  passOut() {
+    this.say(pick(LINES.faint), 2.2); stats.fainted++;
+    this.dropMug(true);
+    if (this.seat && this.seat.type === 'chair') { this.faintMode = 'table'; }
+    else {
+      this.faintMode = 'floor';
+      if (this.seat && this.seat.type === 'stool') this.pos.x += 0.55;
+      this.releaseSeat();
+    }
+    this.setState('passedOut'); this.sleepT = rand(18, 35); this.zT = 1.5;
+  }
+  leave() {
+    this.releaseSeat(); if (this.spot) { this.spot.occ = null; this.spot = null; }
+    if (Math.random() < 0.6) this.say(pick(LINES.leave));
+    this.setState('leaving');
+    this.goTo(DOOR_IN.x, DOOR_IN.z, () => this.goDirect([DOOR_OUT], () => this.remove()));
+  }
+  remove() {
+    stats.left++; this.dropMug(false); scene.remove(this.root);
+    const i = npcs.indexOf(this); if (i >= 0) npcs.splice(i, 1);
+    for (let k = pickables.length - 1; k >= 0; k--) if (pickables[k].userData.npc === this) pickables.splice(k, 1);
+    if (selected === this) selectNpc(null);
+  }
+  cheer(contagious = true) {
+    if (this.drinkT >= 0 || !this.mug) return;
+    this.cheerT = 0; if (Math.random() < 0.8) this.say(pick(['Skål!', 'SKÅL!', "Odin'e!", 'Şerefe!']), 1.8);
+    Audio.clink();
+    if (contagious && this.seat && this.seat.table) for (const o of npcs) if (o !== this && o.state === 'seated' && o.seat?.table === this.seat.table) setTimeout(() => o.cheer(false), rand(80, 400));
+  }
+
+  update(dt, t) {
+    this.stateTime += dt;
+    const df = this.df;
+    switch (this.state) {
+      case 'enter': case 'toBar': case 'toSeat': case 'leaving': case 'waitSpot': case 'toWander':
+        if (this.moving) this.follow(dt, t); break;
+      case 'idleWait': this.waitT -= dt; if (this.waitT <= 0) this.goToBar(); break;
+      case 'atBar': break;
+      case 'wander':
+        this.waitT -= dt; if (this.waitT <= 0) this.goToBar();
+        if (Math.random() < dt * 0.08) this.say(pick(df > 0.5 ? LINES.drunk : LINES.chat));
+        break;
+      case 'seated': {
+        if (this.drinkT >= 0) {
+          this.drinkT += dt;
+          if (this.drinkT >= 1.8) {
+            this.drinkT = -1;
+            const amt = Math.min(this.mug ? this.mug.level : 0, rand(0.18, 0.34));
+            if (this.mug) this.mug.setLevel(this.mug.level - amt); this.drunk += amt;
+            this.sipT = rand(2.5, 6.5) * (1 - 0.3 * Math.min(df, 1));
+            if (!this.mug || this.mug.level <= 0.02) { this.finishMug(); break; }
+            if (Math.random() < 0.18 * df) this.say('Hık!', 1.2);
+          }
+        } else if (this.cheerT < 0) {
+          this.sipT -= dt; if (this.sipT <= 0 && this.mug) this.drinkT = 0;
+          if (!this.mug) { this.finishMug(); break; }
+        }
+        if (this.cheerT >= 0) { this.cheerT += dt; if (this.cheerT > 1.3) this.cheerT = -1; }
+        this.chatT -= dt;
+        if (this.chatT <= 0) {
+          this.chatT = rand(7, 18);
+          const r = Math.random();
+          if (r < 0.3) this.cheer();
+          else if (Audio.playing && r < 0.5 && df > 0.3) this.say(pick(LINES.sing));
+          else if (r < 0.75) {
+            if (df > 0.5) this.say(pick(LINES.drunk));
+            else { const other = npcs.filter(o => o !== this && o.role === 'guest'); this.say(Math.random() < 0.3 && other.length ? `${pick(other).name.split(' ')[0]}, sağlığına!` : pick(LINES.chat)); }
+          }
+        }
+        if (this.seat.type === 'stand' && this.danceT < 0 && df > 0.35 && Math.random() < dt * 0.05) { this.danceT = 0; this.say(pick(LINES.sing)); }
+        if (this.danceT >= 0) { this.danceT += dt; if (this.danceT > 7) this.danceT = -1; }
+        break;
+      }
+      case 'passedOut':
+        this.zT -= dt;
+        if (this.zT <= 0) { this.zT = 1.3; const s = bubbleSprite('Z', { plain: true, size: 40, color: '#e8f0ff', scale: 0.012 }); s.material.opacity = 0.9; scene.add(s); const wp = this.headWorld(); s.position.copy(wp); floaters.push({ s, life: 2.5, max: 2.5, vy: 0.35, drift: rand(-0.2, 0.2) }); }
+        this.sleepT -= dt;
+        if (this.sleepT <= 0) { this.setState('waking'); this.say(pick(LINES.wake)); this.drunk = this.tolerance * 0.85; }
+        break;
+      case 'waking': if (this.stateTime > 1.6) this.leave(); break;
+    }
+    if (this.targetHeading !== undefined && !this.moving) this.heading = lerpAngle(this.heading, this.targetHeading, damp(6, dt));
+    this.root.rotation.y = this.heading;
+    this.animate(dt, t);
+  }
+  headWorld() { const v = new THREE.Vector3(); this.headG.getWorldPosition(v); v.y += 0.45; return v; }
+
+  // ---------- poz / animasyon
+  animate(dt, t) {
+    const T = { thL: 0, thR: 0, knL: 0, knR: 0, shL: 0.05, shR: 0.05, elL: -0.15, elR: -0.15, shLz: -0.1, shRz: 0.1, spine: 0, spineZ: 0, head: 0, headY: 0, bob: 0, rootY: 0, fall: 0, fallY: 0, tilt: 0 };
+    const df = Math.min(this.df, 1);
+    const hasMug = !!this.mug;
+    if (hasMug) { T.shR = -0.35; T.elR = -0.95; }
+    T.spineZ = Math.sin(t * 1.3 + this.ph) * 0.12 * df;
+    T.head = Math.sin(t * 0.9 + this.ph) * 0.05;
+    T.headY = Math.sin(t * 0.4 + this.ph) * 0.25;
+    let k = 9;
+    if (this.moving) {
+      const s = Math.sin(this.phase);
+      T.thL = s * 0.6; T.thR = -s * 0.6; T.knL = Math.max(0, s) * 0.7; T.knR = Math.max(0, -s) * 0.7;
+      T.shL = -s * 0.5; if (!hasMug) T.shR = s * 0.5;
+      T.bob = Math.abs(Math.cos(this.phase)) * 0.04; T.spine = 0.05; T.headY = 0;
+      T.spineZ = Math.sin(t * 1.7 + this.ph) * 0.2 * df;
+    }
+    const sitting = this.state === 'seated' && this.seat && (this.seat.type === 'chair' || this.seat.type === 'stool');
+    if (sitting) {
+      T.thL = T.thR = -1.5; T.knL = T.knR = 1.5; T.rootY = this.seat.h - 0.9; T.spine = 0.08;
+      if (this.seat.type === 'stool') { T.knL = 1.2; T.knR = 1.4; }
+      if (hasMug) { T.shR = -0.75; T.elR = -0.55; }
+      T.shL = -0.5; T.elL = -0.6; T.shLz = 0.15;
+    }
+    if (this.state === 'atBar') { T.spine = 0.15; T.shL = -0.6; T.elL = -0.8; T.shR = -0.6; T.elR = -0.8; T.shLz = 0.25; T.shRz = -0.25; }
+    if (this.state === 'wander') { T.shL = -0.5; T.elL = -1.2; T.shR = -0.5; T.elR = -1.2; T.shLz = 0.4; T.shRz = -0.4; } // ellerini ateşte ısıtıyor
+    // içme
+    if (this.drinkT >= 0) {
+      const b = Math.sin(Math.PI * clamp(this.drinkT / 1.8, 0, 1)); const h = Math.min(1, b * 1.6);
+      T.shR = T.shR + (-1.4 - T.shR) * h; T.elR = T.elR + (-1.5 - T.elR) * h; T.shRz = -0.35 * h;
+      T.head = -0.4 * h; T.spine -= 0.12 * h; T.tilt = 1.1 * Math.max(0, b - 0.3) / 0.7; T.headY = 0;
+    }
+    if (this.cheerT >= 0) { const b = Math.sin(Math.PI * clamp(this.cheerT / 1.3, 0, 1)); T.shR += (-2.7 - T.shR) * b; T.elR += (-0.2 - T.elR) * b; T.shRz = -0.2 * b; T.head = -0.2 * b; }
+    // dans (ayakta, müzikle)
+    if (this.danceT >= 0) {
+      const p = t * 6; T.bob = Math.abs(Math.sin(p)) * 0.12; T.shL = -2.4 + Math.sin(p) * 0.4; T.elL = -0.3; T.shLz = -0.3;
+      T.thL = Math.max(0, Math.sin(p)) * -0.6; T.knL = Math.max(0, Math.sin(p)) * 1.0; T.spineZ = Math.sin(p * 0.5) * 0.2;
+    }
+    // müzik ritmine göre hafif sallanma
+    if (Audio.playing && !this.moving && this.state !== 'passedOut') { T.headY += Math.sin(t * 2.3 + this.ph) * 0.1; T.spineZ += beatPulse * 0.05 * Math.sin(this.ph * 7) ; T.head += beatPulse * 0.06; }
+    // baygın
+    if (this.state === 'passedOut') {
+      k = 5;
+      if (this.faintMode === 'table') {
+        T.thL = T.thR = -1.5; T.knL = T.knR = 1.5; T.rootY = this.seat.h - 0.9;
+        T.spine = 1.05; T.head = 0.35; T.headY = 0.9; T.shL = -1.9; T.elL = -1.2; T.shR = -1.9; T.elR = -1.2; T.shLz = 0.3; T.shRz = -0.3;
+      } else {
+        T.fall = -Math.PI / 2; T.fallY = 0.3; T.shLz = -1.3; T.shRz = 1.3; T.shL = 0; T.shR = 0; T.elL = T.elR = -0.3; T.thL = -0.15; T.thR = 0.1; T.headY = 0.7;
+      }
+      T.spineZ = 0;
+    }
+    if (this.state === 'waking' && this.faintMode === 'floor') { k = 3; }
+    const P = this.pose, a = damp(k, dt);
+    for (const key in T) P[key] += (T[key] - P[key]) * a;
+    this.thigh[0].rotation.x = P.thL; this.thigh[1].rotation.x = P.thR;
+    this.knee[0].rotation.x = P.knL; this.knee[1].rotation.x = P.knR;
+    this.sh[0].rotation.x = P.shL; this.sh[1].rotation.x = P.shR; this.sh[0].rotation.z = P.shLz; this.sh[1].rotation.z = P.shRz;
+    this.el[0].rotation.x = P.elL; this.el[1].rotation.x = P.elR;
+    this.spine.rotation.x = P.spine; this.spine.rotation.z = P.spineZ;
+    this.headG.rotation.x = P.head; this.headG.rotation.y = P.headY;
+    this.hips.position.y = 0.9 + P.bob;
+    this.body.rotation.x = P.fall; this.body.position.y = P.fallY + P.rootY;
+    this.mugPivot.rotation.x = -(P.shR + P.elR + P.spine) - P.tilt;
+  }
+}
+
+// ---------- barmen
+class Bartender extends Viking {
+  constructor() { super('bartender'); this.queue = []; this.task = null; this.heading = Math.PI / 2; this.targetHeading = Math.PI / 2; this.idleZ = 2.6; }
+  update(dt, t) {
+    if (!this.task) {
+      while (this.queue.length) { const c = this.queue.shift(); if (npcs.includes(c) && c.state === 'atBar') { this.task = { c, phase: 'move' }; break; } }
+    }
+    let targetZ = this.idleZ;
+    if (this.task) {
+      const T = this.task;
+      if (!npcs.includes(T.c) || T.c.state !== 'atBar') { if (this.mug) this.dropMug(false); this.task = null; }
+      else if (T.phase === 'move') { targetZ = T.c.spot.z; if (Math.abs(this.pos.z - targetZ) < 0.05) { T.phase = 'pour'; T.t = 0; const m = makeMug(); m.setLevel(0); this.holdMug(m); } }
+      else if (T.phase === 'pour') { targetZ = this.pos.z; T.t += dt; this.mug.setLevel(Math.min(1, T.t / 1.6)); if (T.t > 1.7) { T.phase = 'give'; T.t = 0; } }
+      else if (T.phase === 'give') { targetZ = this.pos.z; T.t += dt; if (T.t > 0.5) { const m = this.mug; this.mug = null; if (Math.random() < 0.5) this.say(pick(LINES.barman), 1.8); T.c.receiveMug(m); this.task = null; } }
+    } else {
+      if (Math.random() < dt * 0.15) this.idleZ = rand(-0.5, 6);
+    }
+    const dz = targetZ - this.pos.z; this.moving = Math.abs(dz) > 0.05;
+    if (this.moving) { const s = Math.sign(dz) * Math.min(Math.abs(dz), 2.0 * dt); this.pos.z += s; this.phase += dt * 8; this.targetHeading = dz > 0 ? 0 : Math.PI; }
+    else this.targetHeading = Math.PI / 2;
+    this.heading = lerpAngle(this.heading, this.targetHeading, damp(8, dt)); this.root.rotation.y = this.heading;
+    this.animate(dt, t);
+    // dökme / silme kolları
+    const P = this.pose;
+    if (this.task && this.task.phase === 'pour') { this.sh[0].rotation.x = -1.1; this.el[0].rotation.x = -0.6; this.sh[0].rotation.z = 0.5; }
+    else if (this.task && this.task.phase === 'give') { this.sh[1].rotation.x = -1.3; this.el[1].rotation.x = -0.1; this.mugPivot.rotation.x = 1.4; }
+    else if (!this.moving) { this.sh[0].rotation.x = -0.9 + Math.sin(t * 4) * 0.15; this.sh[0].rotation.z = 0.2 + Math.cos(t * 4) * 0.25; this.el[0].rotation.x = -0.6; this.spine.rotation.x = 0.15; }
+  }
+}
+const bartender = new Bartender();
+bartender.root.position.set(-5.3, 0, 2.6); scene.add(bartender.root);
+
+// ---------- misafir oluşturma
+function spawnGuest() {
+  const v = new Viking('guest');
+  v.root.position.copy(DOOR_OUT).add(new THREE.Vector3(rand(-0.3, 0.3), 0, rand(0, 0.5)));
+  v.heading = Math.PI; scene.add(v.root); npcs.push(v);
+  v.setState('enter'); v.goDirect([DOOR_IN], () => v.goToBar());
+  return v;
+}
+function spawnSeated() {
+  const free = seats.filter(s => !s.occ); if (!free.length) return;
+  const v = new Viking('guest'); const s = pick(free);
+  v.root.position.set(s.x, 0, s.z); v.heading = s.ang; scene.add(v.root); npcs.push(v);
+  const m = makeMug(); m.setLevel(rand(0.3, 1)); v.holdMug(m); v.mugs = 1 + Math.floor(rand(0, 2)); v.drunk = rand(0, v.tolerance * 0.6);
+  s.occ = v; v.seat = s; v.sitDown();
+}
+for (let i = 0; i < 9; i++) spawnSeated();
+
+// =====================================================================
+//  UI
+// =====================================================================
+let simSpeed = 1, crowdTarget = 13, spawnT = 1, selected = null, followSel = false;
+const $ = id => document.getElementById(id);
+const ring = mesh(G.ring, new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }), 0, 0.03, 0, scene, false, false);
+ring.rotation.x = -Math.PI / 2; ring.visible = false;
+const STATE_TR = { idle: 'Bar arkasında çalışıyor', enter: 'Kapıdan giriyor', toBar: 'Bara gidiyor', atBar: 'Birasını bekliyor', toSeat: 'Kendine yer arıyor', seated: 'Bira içiyor 🍺', passedOut: 'Bayıldı 💤', waking: 'Ayılıyor…', leaving: 'Eve gidiyor 🚪', toWander: 'Şömineye gidiyor', wander: 'Ateşte ısınıyor 🔥', idleWait: 'Bar boşalsın diye bekliyor', waitSpot: 'Bar boşalsın diye bekliyor' };
+function selectNpc(n) { selected = n; ring.visible = !!n; $('info').style.display = n ? 'block' : 'none'; if (!n) { followSel = false; $('iFollow').textContent = '👁 Takip et'; } }
+$('iClose').onclick = () => selectNpc(null);
+$('iFollow').onclick = () => { followSel = !followSel; $('iFollow').textContent = followSel ? '🛑 Takibi bırak' : '👁 Takip et'; };
+$('bRound').onclick = () => {
+  let n = 0; for (const v of npcs) if (v.mug && v.state === 'seated') { v.mug.setLevel(1); stats.beers++; n++; setTimeout(() => v.cheer(false), rand(0, 900)); }
+  bartender.say(n ? 'Bu tur meyhaneden! 🍻' : 'Kimse yok ki!', 2.5);
+};
+$('bGuest').onclick = () => spawnGuest();
+$('bSpeed').onclick = () => { simSpeed = simSpeed === 1 ? 2 : simSpeed === 2 ? 4 : 1; $('bSpeed').textContent = `⏩ Hız ${simSpeed}x`; };
+$('bTour').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bTour').classList.toggle('off', !controls.autoRotate); };
+$('bTour').classList.add('off');
+$('bMusic').onclick = () => { Audio.start(); const on = Audio.toggleMusic(); $('bMusic').textContent = on ? '🎵 Müzik açık' : '🎵 Müzik kapalı'; $('bMusic').classList.toggle('off', !on); };
+$('bAmb').onclick = () => { Audio.start(); const on = Audio.toggleAmb(); $('bAmb').textContent = on ? '🔥 Ortam sesi açık' : '🔥 Ortam sesi kapalı'; $('bAmb').classList.toggle('off', !on); };
+$('crowd').oninput = e => { crowdTarget = +e.target.value; $('crowdV').textContent = crowdTarget; };
+$('vol').oninput = e => Audio.setVolume(e.target.value / 100);
+$('enterBtn').onclick = () => { Audio.start(); $('intro').style.display = 'none'; spawnGuest(); };
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', e => { downPos = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPos || Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]) > 5) return;
+  const hit = pickAt(e); selectNpc(hit);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  const hit = pickAt(e); const tip = $('tip');
+  if (hit) { tip.style.display = 'block'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 10 + 'px'; tip.textContent = hit.name; renderer.domElement.style.cursor = 'pointer'; }
+  else { tip.style.display = 'none'; renderer.domElement.style.cursor = ''; }
+});
+function pickAt(e) {
+  mouse.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(pickables, false);
+  for (const h of hits) if (h.object.visible) return h.object.userData.npc || null;
+  return null;
+}
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// =====================================================================
+//  Ana döngü
+// =====================================================================
+const clock = new THREE.Clock();
+let simT = 0, uiT = 0;
+const tmpV = new THREE.Vector3();
+function loop() {
+  requestAnimationFrame(loop);
+  const rdt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const dt = rdt * simSpeed; simT += dt;
+
+  // misafir akışı
+  spawnT -= dt;
+  if (spawnT <= 0) { spawnT = rand(3, 7); if (npcs.length < crowdTarget) spawnGuest(); }
+
+  bartender.update(dt, simT);
+  for (const v of [...npcs]) v.update(dt, simT);
+
+  // kapı
+  let near = false; for (const v of npcs) if (Math.abs(v.pos.x - 1.5) < 1.2 && Math.abs(v.pos.z - 10.2) < 1.8) near = true;
+  doorPivot.rotation.y += ((near ? 1.35 : 0) - doorPivot.rotation.y) * damp(4, rdt);
+
+  // ateş & ışık titremesi
+  const fl = 0.75 + Math.sin(t * 7.3) * 0.08 + Math.sin(t * 13.1) * 0.06 + Math.sin(t * 2.1) * 0.1 + Math.random() * 0.06;
+  fireLight.intensity = 30 * fl; fireGlow.material.opacity = 0.65 + fl * 0.25; Audio.setFire(fl);
+  for (const f of flames) { const u = f.userData; const s = 0.75 + Math.sin(t * u.sp + u.ph) * 0.2 + Math.random() * 0.1; f.scale.set(1 - (s - 1) * 0.3, s, 1 - (s - 1) * 0.3); f.position.y = u.base + (s - 1) * 0.2; f.rotation.y += rdt; }
+  for (const c of candles) { const s = 1 + Math.sin(t * 9 + c.ph) * 0.15 + Math.random() * 0.08; c.f.scale.set(1, 1.8 * s, 1); c.gl.material.opacity = 0.55 + s * 0.15; }
+  for (const L of lanterns) { const s = 1 + Math.sin(t * 6 + L.ph) * 0.07 + Math.random() * 0.05; L.light.intensity = L.base * s; L.gl.material.opacity = 0.6 + s * 0.2; }
+  chLight.intensity = 22 * (1 + Math.sin(t * 5.1) * 0.04 + Math.random() * 0.03);
+  // kıvılcımlar
+  for (let i = 0; i < EMB; i++) {
+    let y = embPos[i * 3 + 1] + embVel[i] * rdt; embPos[i * 3] += Math.sin(t * 3 + i) * 0.003; embPos[i * 3 + 2] += 0.002 + Math.cos(t * 2 + i) * 0.002;
+    if (y > 2.2 || Math.random() < 0.005) { y = 0.4; embPos[i * 3] = FX + rand(-0.4, 0.4); embPos[i * 3 + 2] = FZ + rand(0, 0.3); }
+    embPos[i * 3 + 1] = y;
+  }
+  embGeo.attributes.position.needsUpdate = true;
+  for (let i = 0; i < DUST; i++) { dustPos[i * 3] += Math.sin(t * 0.3 + i) * 0.0015; dustPos[i * 3 + 1] += Math.cos(t * 0.2 + i * 1.3) * 0.001; }
+  dustGeo.attributes.position.needsUpdate = true;
+  beatPulse *= Math.exp(-rdt * 6);
+
+  // balonlar
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i]; f.life -= rdt;
+    if (f.follow) { f.follow.headWorld && f.s.position.copy(f.follow.headWorld()).add(tmpV.set(0, 0.25, 0)); }
+    else { f.s.position.y += (f.vy || 0) * rdt; f.s.position.x += (f.drift || 0) * rdt; }
+    const a = clamp(f.life / 0.4, 0, 1) * clamp((f.max - f.life) / 0.15, 0, 1);
+    f.s.material.opacity = a;
+    if (f.life <= 0 || (f.follow && !f.follow.root.parent)) { scene.remove(f.s); f.s.material.map.dispose(); f.s.material.dispose(); floaters.splice(i, 1); }
+  }
+  // masada kalan boş kupalar
+  for (let i = looseMugs.length - 1; i >= 0; i--) { const L = looseMugs[i]; L.t -= dt; if (L.t < 1) L.m.scale.setScalar(Math.max(0.01, L.t)); if (L.t <= 0) { scene.remove(L.m); looseMugs.splice(i, 1); } }
+
+  // kameraya bakan duvarları gizle
+  tmpV.copy(camera.position).sub(controls.target); tmpV.y = 0; tmpV.normalize();
+  for (const w of walls) w.g.visible = tmpV.dot(w.n) < 0.3;
+
+  // seçili viking
+  if (selected) {
+    ring.position.set(selected.pos.x, 0.03, selected.pos.z); ring.material.opacity = 0.55 + Math.sin(t * 4) * 0.25;
+    if (followSel) { const d = tmpV.copy(selected.pos).setY(1.2).sub(controls.target); controls.target.add(d.multiplyScalar(damp(3, rdt))); }
+  }
+  uiT -= rdt;
+  if (uiT <= 0) {
+    uiT = 0.25;
+    $('sCount').textContent = npcs.length; $('sBeer').textContent = stats.beers; $('sFaint').textContent = stats.fainted; $('sLeft').textContent = stats.left;
+    Audio.setCrowd(npcs.length);
+    if (selected) {
+      $('iName').textContent = selected.name; $('iState').textContent = STATE_TR[selected.state] || selected.state;
+      $('iDrunk').style.width = Math.min(100, selected.df * 100).toFixed(0) + '%';
+      const d = selected.df;
+      const mood = d < 0.25 ? 'Ayık ve neşeli' : d < 0.5 ? 'Keyfi yerinde' : d < 0.8 ? 'Çakırkeyif, şarkı söylüyor' : d < 1 ? 'Ayakta zor duruyor' : 'Tamamen kafayı bulmuş';
+      $('iMore').innerHTML = `Bu akşam içtiği: <b>${selected.mugs}</b> kupa<br>Ruh hali: ${mood}`;
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+clearTimeout(window.__threeTimer);
+loop();
+</script>
+</body>
+</html>
